@@ -3,8 +3,6 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 on:
-  release:
-    types: [published]
   workflow_dispatch: {}
 
 jobs:
@@ -57,7 +55,10 @@ jobs:
           path: dist-deb/*.deb
 
   release:
-    if: github.event_name == 'release'
+    if: >-
+      ${{ github.ref_name == 'master'
+      && needs.build-appimage.result == 'success'
+      && needs.build-deb.result == 'success' }}
     needs: [build-appimage, build-deb]
     permissions: write-all
     runs-on: ubuntu-latest
@@ -66,13 +67,13 @@ jobs:
         with:
           pattern: AppImage-*
           merge-multiple: true
+      - name: Release AppImage
+        uses: pkgforge-dev/make-stable-appimage-release@4ed3d48ccb065352b6e6c0db6d39885b201c54a0 # v1.1
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: Debian-Package
           path: deb-pkg
-      - name: Upload to Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            *.AppImage*
-            deb-pkg/*.deb
+      - name: Upload DEB to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ env.VERSION }}@${{ env.DATE }}" deb-pkg/*.deb --clobber
